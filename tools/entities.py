@@ -11,7 +11,7 @@ from typing import Annotated
 
 import httpx
 from fastmcp import FastMCP
-from pydantic import Field
+from pydantic import Field, StringConstraints
 
 import ha_client as ha
 import service_guard
@@ -285,27 +285,62 @@ def select_option(
     return ha.call_service("select", "select_option", {"entity_id": entity_id, "option": option})
 
 
-@mcp.tool(annotations=destructive("Rename entity in registry", idempotent=True))
+# One entity alias for WS `config/entity_registry/update`: a non-blank string,
+# or null for the entity's computed name (HA core 2026.12
+# `components/config/entity_registry.py`: `aliases: [Any(str, None)]`).
+_EntityAlias = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)] | None
+
+
+@mcp.tool(annotations=destructive("Rename entity or set its aliases", idempotent=True))
 def update_entity_name(
     entity_id: Annotated[
-        str, Field(description="Full entity ID whose registry entry is renamed, e.g. 'light.kitchen'.")
+        str, Field(description="Full entity ID whose registry entry is updated, e.g. 'light.kitchen'.")
     ],
     name: Annotated[
-        str, Field(description="New display name to store in the entity registry, replacing the current one.")
-    ],
+        str | None,
+        Field(description="New display name to store in the entity registry, e.g. 'Ceiling'; omit to keep the current name."),
+    ] = None,
+    aliases: Annotated[
+        list[_EntityAlias] | None,
+        Field(
+            description=(
+                "Full replacement list of voice aliases, e.g. [null, 'kitchen light']; null stands for the "
+                "entity's computed name (HA's default alias). [] removes every alias; omit to keep the current aliases."
+            )
+        ),
+    ] = None,
 ) -> dict:
-    """Rename an entity in the entity registry, replacing its current display name.
+    """Rename an entity and/or replace its voice aliases in the entity registry.
 
-    Calls WS `config/entity_registry/update` with `name=name`; the previous
-    name is not returned or preserved anywhere by this call.
+    Calls WS `config/entity_registry/update` with only the fields you pass;
+    an omitted field keeps its current value. The previous name and aliases
+    are not returned or preserved anywhere by this call. Setting `name`
+    clears the legacy compat name Home Assistant kept from before 2026, so
+    the friendly_name becomes the computed one, usually prefixed with the
+    device name: pass the name without the device prefix.
 
-    Use when: correcting or customising an entity's display name.
+    Use when: correcting or customising an entity's display name, or
+    removing stale or misleading voice aliases.
     Not for: reassigning area, or enabling/disabling — use
     `entities_assign_entity_to_area`, `entities_disable_entity`,
-    `entities_enable_entity`.
+    `entities_enable_entity`; area aliases — use `areas_update_area`.
     Returns: the updated entity registry entry from Home Assistant.
+    Errors: raises `ValueError` when neither `name` nor `aliases` is given,
+    before any WS call; an unknown entity_id fails with the WS error from
+    Home Assistant.
+    Limits: `aliases` replaces the whole list. [] also drops the computed
+    name, so Assist can no longer match the entity by name; [null] keeps
+    only the computed name, as for a new entity. The name cannot be reset
+    to the integration default with this tool.
     """
-    return ha.update_entity_registry(entity_id, name=name)
+    fields: dict = {}
+    if name is not None:
+        fields["name"] = name
+    if aliases is not None:
+        fields["aliases"] = aliases
+    if not fields:
+        raise ValueError("pass at least one of name, aliases")
+    return ha.update_entity_registry(entity_id, **fields)
 
 
 @mcp.tool(annotations=destructive("Assign entity to area", idempotent=True))

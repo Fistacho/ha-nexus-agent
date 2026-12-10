@@ -3286,16 +3286,45 @@
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
+          "aliases": {
+            "anyOf": [
+              {
+                "items": {
+                  "anyOf": [
+                    {
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
           "entity_id": {
             "type": "string"
           },
           "name": {
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
           }
         },
         "required": [
-          "entity_id",
-          "name"
+          "entity_id"
         ],
         "type": "object"
       }
