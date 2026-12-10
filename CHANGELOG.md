@@ -1,5 +1,24 @@
 # Changelog
 
+## 1.1.0
+
+**Added**
+
+- `entities_update_entity_name` can set an entity's voice aliases. The new
+  optional `aliases` parameter replaces the whole alias list: `[]` removes
+  every alias, and a `null` item stands for the entity's computed name
+  (Home Assistant's default alias for a new entity), so `[null]` drops
+  stale aliases but keeps the entity reachable by its name in Assist.
+  `name` is now optional too; pass `name`, `aliases` or both. Only the
+  fields you pass are sent to Home Assistant, and a call with neither is
+  refused before anything reaches HA. Existing calls with `name` work
+  as before. Blank aliases are rejected.
+- The tool description now says that setting `name` clears the legacy
+  compat name Home Assistant kept from before 2026, so the friendly name
+  becomes the computed one, usually prefixed with the device name.
+
+Still 354 tools across 32 domains.
+
 ## 1.0.1
 
 **Fixed**
